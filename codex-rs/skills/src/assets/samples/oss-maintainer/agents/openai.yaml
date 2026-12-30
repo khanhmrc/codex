@@ -1,0 +1,4 @@
+interface:
+  display_name: "OSS Maintainer"
+  short_description: "Triage, audit, and prepare OSS releases"
+  default_prompt: "Use $oss-maintainer to assess this repository and prepare a maintainer-ready report."

@@ -207,15 +207,23 @@ mod tests {
         let mut paths: Vec<String> = items.into_iter().map(|(path, _)| path).collect();
         paths.sort_unstable();
 
-        assert!(
-            paths
-                .binary_search_by(|probe| probe.as_str().cmp("skill-creator/SKILL.md"))
-                .is_ok()
-        );
-        assert!(
-            paths
-                .binary_search_by(|probe| probe.as_str().cmp("skill-creator/scripts/init_skill.py"))
-                .is_ok()
-        );
+        for expected_path in [
+            "skill-creator/SKILL.md",
+            "skill-creator/scripts/init_skill.py",
+            "oss-maintainer/SKILL.md",
+            "oss-maintainer/agents/openai.yaml",
+            "oss-maintainer/scripts/check_repo_health.py",
+            "oss-maintainer/scripts/summarize_ci.py",
+            "oss-maintainer/references/triage-report.md",
+            "oss-maintainer/references/vietnamese-onboarding.md",
+            "oss-maintainer/references/release-readiness.md",
+        ] {
+            assert!(
+                paths
+                    .binary_search_by(|probe| probe.as_str().cmp(expected_path))
+                    .is_ok(),
+                "missing embedded skill asset: {expected_path}"
+            );
+        }
     }
 }
