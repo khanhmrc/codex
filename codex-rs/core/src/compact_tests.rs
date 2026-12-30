@@ -548,6 +548,75 @@ fn collect_user_messages_filters_legacy_warnings() {
     );
 }
 
+#[test]
+fn local_compaction_keeps_summary_looking_pending_user_input() {
+    let legacy_summary =
+        ResponseItemEnvelope::new(user_message(&format!("{SUMMARY_PREFIX}\nlegacy summary")));
+    let generated_summary = ResponseItemEnvelope::new(ContextualUserFragment::into(
+        CompactionSummary::new(format!("{SUMMARY_PREFIX}\ngenerated summary")),
+    ));
+
+    let mut pending_input = user_message("");
+    let ResponseItem::Message { content, .. } = &mut pending_input else {
+        unreachable!();
+    };
+    *content = vec![
+        ContentItem::InputText {
+            text: format!("{SUMMARY_PREFIX}\nold handoff"),
+        },
+        ContentItem::InputText {
+            text: "LATEST_B_9_4_1 RETRY_42_RESOLVED".to_string(),
+        },
+    ];
+    let pending_input = ResponseItemEnvelope {
+        item: pending_input,
+        metadata: Some(CodexHarnessMetadata {
+            user_input_order: Some(9),
+            ..Default::default()
+        }),
+    };
+
+    assert!(!super::is_real_user_or_agent_message(&legacy_summary));
+    assert!(!super::is_real_user_or_agent_message(&generated_summary));
+    assert!(super::is_real_user_or_agent_message(&pending_input));
+
+    let compacted = compact_items(
+        &[legacy_summary, generated_summary, pending_input.clone()],
+        "next summary",
+    );
+
+    assert_eq!(
+        compacted,
+        vec![
+            pending_input,
+            ResponseItemEnvelope::new(ContextualUserFragment::into(CompactionSummary::new(
+                "next summary"
+            ))),
+        ]
+    );
+}
+
+#[test]
+fn local_compaction_keeps_user_text_kind_with_summary_header() {
+    let mut input = user_message(&format!("{SUMMARY_PREFIX}\nuser-authored handoff"));
+    if let ResponseItem::Message {
+        internal_chat_message_metadata_passthrough,
+        ..
+    } = &mut input
+    {
+        *internal_chat_message_metadata_passthrough =
+            Some(InternalChatMessageMetadataPassthrough {
+                content_item_kinds: Some(vec![ContentItemKind("user.text".to_string())]),
+                ..Default::default()
+            });
+    }
+    let input = ResponseItemEnvelope::new(input);
+
+    let compacted = compact_items(std::slice::from_ref(&input), "next summary");
+
+    assert_eq!(compacted.first(), Some(&input));
+}
+
 #[test_case(1, None; "legacy")]
 #[test_case(1, Some(vec![ContentItemMetadata::user()]); "user")]
 #[test_case(2, Some(vec![ContentItemMetadata::user(); 2]); "multiple user parts")]

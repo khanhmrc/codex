@@ -672,7 +672,7 @@ fn compacted_user_message<'a>(
         return None;
     };
     let message = user.message();
-    if is_summary_message(&message) {
+    if is_summary_message(item, &message, harness_metadata) {
         return None;
     }
     Some(CompactedUserMessage {
@@ -682,11 +682,36 @@ fn compacted_user_message<'a>(
     })
 }
 
-pub(crate) fn is_summary_message(message: &str) -> bool {
+fn is_summary_message(
+    item: &ResponseItem,
+    message: &str,
+    harness_metadata: Option<&CodexHarnessMetadata>,
+) -> bool {
+    // A message accepted as user input is never a generated compaction summary.
+    if harness_metadata.is_some_and(|metadata| metadata.user_input_order.is_some()) {
+        return false;
+    }
+
+    if let ResponseItem::Message {
+        content,
+        internal_chat_message_metadata_passthrough: Some(metadata),
+        ..
+    } = item
+        && let Some(kinds) = metadata.content_item_kinds.as_ref()
+        && !kinds.is_empty()
+    {
+        return kinds.len() == content.len()
+            && kinds
+                .iter()
+                .all(|kind| kind.as_str() == codex_context_fragments::COMPACTION_SUMMARY_KIND);
+    }
+
+    // Older rollouts lack content-kind provenance; retain the historical marker fallback.
     message.starts_with(format!("{SUMMARY_PREFIX}\n").as_str())
 }
 
-pub(crate) fn is_real_user_or_agent_message(item: &ResponseItem) -> bool {
+pub(crate) fn is_real_user_or_agent_message(envelope: &ResponseItemEnvelope) -> bool {
+    let item = &envelope.item;
     if let ResponseItem::AgentMessage { content, .. } = item {
         return !matches!(
             content.first(),
@@ -697,7 +722,8 @@ pub(crate) fn is_real_user_or_agent_message(item: &ResponseItem) -> bool {
     matches!(item, ResponseItem::Message { role, .. } if role == "user")
         && matches!(
             crate::event_mapping::parse_turn_item(item),
-            Some(TurnItem::UserMessage(user)) if !is_summary_message(&user.message())
+            Some(TurnItem::UserMessage(user))
+                if !is_summary_message(item, &user.message(), envelope.metadata.as_ref())
         )
 }
 
@@ -719,7 +745,7 @@ pub(crate) fn insert_initial_context_before_last_real_user_or_summary(
     let mut last_real_user_index = None;
     for (i, item) in compacted_history.iter().enumerate().rev() {
         if crate::compact_retained_tool_outputs::is_retained_tool_output(item)
-            || is_real_user_or_agent_message(&item.item)
+            || is_real_user_or_agent_message(item)
         {
             last_real_user_index = Some(i);
             break;

@@ -75,7 +75,7 @@ impl<'a> PrefixCompactionInstallation<'a> {
         let suffix = &state.history.annotated_items()[self.prefix.len..];
         if suffix.iter().any(|envelope| {
             crate::compact_retained_tool_outputs::is_retained_tool_output(envelope)
-                || compact::is_real_user_or_agent_message(&envelope.item)
+                || compact::is_real_user_or_agent_message(envelope)
         }) {
             items.extend(initial_context);
         } else {
